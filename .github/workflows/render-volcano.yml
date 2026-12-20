@@ -1,0 +1,100 @@
+name: Render Volcano Titans
+
+on:
+  push:
+    paths:
+      - 'pack.zip.*'
+      - '.github/workflows/render-volcano.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Render full 17m video or 30s intro check'
+        required: true
+        default: 'full'
+        type: choice
+        options:
+          - full
+          - intro
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Unpack split render kit
+        run: |
+          mkdir -p work
+          cat pack.zip.* > work/pack.zip
+          unzip -q work/pack.zip -d work/
+          ls -la work/pack/ work/pack/video/public/
+
+      - name: Download Poly Haven 3D chess_set model (prevents 3D 404s)
+        run: |
+          python3 - << 'PYEOF'
+          import json, os, time, urllib.request
+          out = "work/pack/video/public/3d/chess_set"
+          os.makedirs(out, exist_ok=True)
+          req = urllib.request.Request("https://api.polyhaven.com/files/chess_set", headers={"User-Agent": "chessbut-gh-actions/1.0"})
+          data = json.loads(urllib.request.urlopen(req, timeout=30).read().decode())
+          g = data["gltf"]["1k"]["gltf"]
+          files = {"chess_set.gltf": g["url"]}
+          for rel, info in g.get("include", {}).items():
+              files[rel] = info["url"]
+          for rel, url in files.items():
+              dst = os.path.join(out, rel)
+              os.makedirs(os.path.dirname(dst), exist_ok=True)
+              for attempt in range(4):
+                  try:
+                      r = urllib.request.Request(url, headers={"User-Agent": "chessbut-gh-actions/1.0"})
+                      with urllib.request.urlopen(r, timeout=60) as resp, open(dst, "wb") as f:
+                          f.write(resp.read())
+                      break
+                  except Exception as e:
+                      print(f"Retry {attempt+1} for {rel}: {e}")
+                      time.sleep(2)
+          print("Downloaded 3D chess_set files:", os.listdir(out))
+          PYEOF
+
+      - name: Install engine dependencies
+        working-directory: work/pack/engine
+        run: |
+          npm install --no-audit --no-fund
+          npx remotion browser ensure
+
+      - name: Render video
+        env:
+          CHESSBUT_OUT: ${{ github.workspace }}/Chess_But_Volcano_Titans.mp4
+          CHESSBUT_CHECK: ${{ github.workspace }}/check_frames
+          CHESSBUT_CONCURRENCY: 2
+          CHESSBUT_GL: swangle
+          CHESSBUT_MODE: ${{ github.event.inputs.mode || 'full' }}
+        run: |
+          mkdir -p "$CHESSBUT_CHECK"
+          if [ "$CHESSBUT_MODE" = "intro" ]; then
+            CHESSBUT_FRAMES=0-900 node work/pack/engine/render.mjs work/pack/video
+          else
+            node work/pack/engine/render.mjs work/pack/video
+          fi
+          ls -lh "$CHESSBUT_OUT"
+
+      - name: Upload rendered MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chess_But_Volcano_Titans_${{ github.event.inputs.mode || 'full' }}
+          path: |
+            Chess_But_Volcano_Titans.mp4
+            check_frames/
+          retention-days: 14
