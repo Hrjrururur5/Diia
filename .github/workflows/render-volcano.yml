@@ -70,9 +70,7 @@ jobs:
 
       - name: Install engine dependencies
         working-directory: work/pack/engine
-        run: |
-          npm install --no-audit --no-fund
-          npx remotion browser ensure
+        run: npm install --no-audit --no-fund
 
       - name: Render video
         env:
