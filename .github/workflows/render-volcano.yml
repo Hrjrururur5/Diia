@@ -75,24 +75,23 @@ jobs:
       - name: Render video
         env:
           CHESSBUT_OUT: ${{ github.workspace }}/Chess_But_Volcano_Titans.mp4
-          CHESSBUT_CHECK: ${{ github.workspace }}/check_frames
           CHESSBUT_CONCURRENCY: 2
           CHESSBUT_GL: swangle
           CHESSBUT_MODE: ${{ github.event.inputs.mode || 'full' }}
         run: |
-          mkdir -p "$CHESSBUT_CHECK"
           if [ "$CHESSBUT_MODE" = "intro" ]; then
-            CHESSBUT_FRAMES=0-900 node work/pack/engine/render.mjs work/pack/video
+            node work/pack/engine/render.mjs work/pack/video --intro-final
+            mv work/pack/video/intro-final.mp4 "$CHESSBUT_OUT"
           else
             node work/pack/engine/render.mjs work/pack/video
           fi
           ls -lh "$CHESSBUT_OUT"
 
       - name: Upload rendered MP4
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Chess_But_Volcano_Titans_${{ github.event.inputs.mode || 'full' }}
-          path: |
-            Chess_But_Volcano_Titans.mp4
-            check_frames/
+          path: Chess_But_Volcano_Titans.mp4
+          if-no-files-found: warn
           retention-days: 14
