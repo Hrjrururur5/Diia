@@ -36,9 +36,9 @@ jobs:
 
       - name: Unpack split render kit
         run: |
-          mkdir -p work
+          mkdir -p work/pack
           cat pack.zip.* > work/pack.zip
-          unzip -q work/pack.zip -d work/
+          unzip -q work/pack.zip -d work/pack/
           ls -la work/pack/ work/pack/video/public/
 
       - name: Download Poly Haven 3D chess_set model (prevents 3D 404s)
